@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT
+# The extension exchanges native objects with pyslang. Upgrade this pair together.
+pyslang==12.2.0
+pyslang-netlist==0.14.0
+nanobind-backend==1.0.0

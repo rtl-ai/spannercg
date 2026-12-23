@@ -1,11 +1,12 @@
 # Verilog and SystemVerilog fixtures
 
 - [verilog-ethernet/rtl](https://github.com/alexforencich/verilog-ethernet/tree/77320a9471d19c7dd383914bc049e02d9f4f1ffb/rtl)
-  supplies `ssio_ddr_out.v`, `oddr.v`, `axis_eth_fcs.v` and the module declaration
+  supplies `ssio_ddr_out.v`, `oddr.v`, `axis_eth_fcs.v`, `xgmii_interleave.v` and the module declaration
   from `lfsr.v` (lines 1–56 and the closing `endmodule`). All retain the MIT notice.
 - [chipsalliance/sv-tests](https://github.com/chipsalliance/sv-tests/tree/f0c58e94b3ff0091b16d5941c4c6c06f295e136b/tests)
   supplies the examples in `sv-tests/`. Each original lives under
   `tests/chapter-N/`, where N is the number before the first dot in its filename.
+  `dummy_include.sv` is from chapter 22.
   `7.2.1--basic-packed.sv` is chapter 7's `structures/packed/basic.sv`.
   The ISC notices and [license](sv-tests/LICENSE) are included. Only trailing
   whitespace and blank lines at the end of files were trimmed.
@@ -25,6 +26,8 @@
   and 44 of `ibex_icache_mem_protocol_checker.sv`.
   [core_ibex_fcov_bind.sv](https://github.com/lowRISC/ibex/blob/b7dbf47a631d6b6485e3a06a8183d33dfc26c5d7/dv/uvm/core_ibex/fcov/core_ibex_fcov_bind.sv)
   contains two bind directives and is included unchanged.
+  [prim_generic/rtl](https://github.com/lowRISC/ibex/tree/b7dbf47a631d6b6485e3a06a8183d33dfc26c5d7/vendor/lowrisc_ip/ip/prim_generic/rtl)
+  supplies `prim_flop.sv` and `prim_flop_2sync.sv` unchanged for the local signal tracing tests.
   See [LICENSE](ibex/LICENSE) and [NOTICE](ibex/NOTICE).
 
 The examples are parsed independently. Several intentionally use the same top

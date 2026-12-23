@@ -3110,6 +3110,31 @@ program
     }
   });
 
+program
+  .command('rtl <mode> [signal]')
+  .description('Trace a trusted local RTL design (list, drivers, fanin, fanout, path)')
+  .option('-p, --path <directory>', 'Project with spannercg.rtl.json', '.')
+  .option('--to <signal>', 'Destination of a path query')
+  .option('--through-registers', 'Allow a path to cross state elements')
+  .option('-l, --limit <number>', 'Rows to return, 1 to 1000 (default 200, except path)', Number)
+  .option('--offset <number>', 'Skip this many rows (except path)', Number)
+  .option('-j, --json', 'Output as JSON')
+  .action(async (mode: import('../rtl').RtlQuery['mode'], signal: string | undefined,
+    options: { path: string; to?: string; throughRegisters?: boolean; json?: boolean; limit?: number; offset?: number }) => {
+    const { traceRtl, formatRtl } = await import('../rtl');
+    try {
+      const query = { mode, signal: signal ?? '', to: options.to, throughRegisters: options.throughRegisters,
+        limit: options.limit, offset: options.offset };
+      const result = await traceRtl(path.resolve(options.path), query);
+      console.log(options.json ? JSON.stringify(result) : formatRtl(result, query));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (options.json) console.log(JSON.stringify({ error: message }));
+      else console.error(message);
+      process.exitCode = 1;
+    }
+  });
+
 function traversalRow(node: GraphNode, json = false, edge?: Edge) {
   return {
     name: node.name,
@@ -3777,7 +3802,7 @@ const HELP_GROUPS: Record<string, string[]> = {
   // they inventory and report on what's indexed — managing the estate —
   // while Explore is for asking questions OF the code knowledge itself.
   'Index & manage repos:': ['index', 'sync', 'census', 'attach', 'drop-repo', 'uninit', 'unlock', 'repos', 'status'],
-  'Explore code knowledge:': ['explore', 'query', 'callers', 'callees', 'impact', 'affected', 'files', 'node'],
+  'Explore code knowledge:': ['explore', 'query', 'callers', 'callees', 'impact', 'affected', 'files', 'node', 'rtl'],
   'Utilities:': ['daemon', 'help'],
 };
 for (const cmd of program.commands) {

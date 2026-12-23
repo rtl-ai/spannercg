@@ -1,0 +1,6 @@
+{
+  "top": "ssio_ddr_out",
+  "standard": "1364-2005",
+  "files": ["oddr.v", "ssio_ddr_out.v"],
+  "parameters": { "WIDTH": 8 }
+}
