@@ -1,5 +1,9 @@
 # SpannerCG
 
+> **RTL tracing on this fork.** Use the [local signal tracing guide](assets/rtl/README.md)
+> to follow a Verilog or SystemVerilog signal across instance ports, find drivers
+> and loads, and inspect register boundaries in one elaborated design.
+
 **One shared code graph for your whole team, served from Google Cloud Spanner.** The platform team indexes each repo once and publishes its graph to a shared Spanner instance. Every engineer's AI agent then reads that same graph: no local indexing, no per-repo setup. Ask how something works and get the exact source, the call paths, and the blast radius in one call, for repos you cloned and repos you never did. Local deployment on a single machine is also supported via [Spanner Omni](#run-locally-with-spanner-omni-instead-of-cloud-spanner).
 
 <img src="https://raw.githubusercontent.com/cloudspannerecosystem/spannercg/main/assets/dashboard-repo-details.png" alt="SpannerCG dashboard showing every repo on the shared instance, with one repo's details expanded" width="900" />

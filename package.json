@@ -17,6 +17,7 @@
     "assets/*.png",
     "assets/rtl/trace.py",
     "assets/rtl/requirements.txt",
+    "assets/rtl/README.md",
     "repo-management.md",
     "using-spannercg.md",
     "terraform/*.tf",

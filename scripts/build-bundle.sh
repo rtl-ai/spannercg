@@ -70,6 +70,9 @@ echo "[bundle] building app"
 STAGE="$WORK/spannercg-${TARGET}"
 mkdir -p "$STAGE/lib" "$STAGE/bin"
 cp -R "$ROOT/dist" "$STAGE/lib/dist"
+# Optional local RTL analysis. Install Python dependencies separately.
+mkdir -p "$STAGE/lib/assets/rtl"
+cp "$ROOT/assets/rtl/trace.py" "$ROOT/assets/rtl/requirements.txt" "$ROOT/assets/rtl/README.md" "$STAGE/lib/assets/rtl/"
 cp "$ROOT/package.json" "$ROOT/package-lock.json" "$STAGE/lib/"
 echo "[bundle] installing production dependencies"
 ( cd "$STAGE/lib" && npm ci --omit=dev --ignore-scripts >/dev/null 2>&1 )

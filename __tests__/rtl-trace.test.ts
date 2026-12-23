@@ -11,7 +11,8 @@ const fixtures = join(__dirname, 'fixtures/verilog');
 const ddr = { top: 'ssio_ddr_out', files: ['ssio_ddr_out.v', 'oddr.v'] };
 
 // Optional native dependencies. An explicit environment must work, never skip on import failure.
-describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public designs', () => {
+const withEngines = it.runIf(process.env.SPANNERCG_RTL_PYTHON);
+describe('RTL connectivity on public designs', () => {
   let root: string;
   function configure(config: object) {
     writeFileSync(join(root, 'spannercg.rtl.json'), JSON.stringify(config));
@@ -25,14 +26,14 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
 
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-  it('distinguishes the constant and data wired to d1 on two instances of oddr', async () => {
+  withEngines('distinguishes the constant and data wired to d1 on two instances of oddr', async () => {
     const data = await traceRtl(root, { mode: 'drivers', signal: 'ssio_ddr_out.data_oddr_inst.d1' });
     const clock = await traceRtl(root, { mode: 'drivers', signal: 'ssio_ddr_out.clk_oddr_inst.d1' });
     expect(data.nodes).toMatchObject([{ kind: 'Port', path: 'ssio_ddr_out.input_d1' }]);
     expect(clock.nodes).toMatchObject([{ kind: 'Constant', value: "1'b1" }]);
   });
 
-  it('applies top parameter overrides only to the ports wired to WIDTH', async () => {
+  withEngines('applies top parameter overrides only to the ports wired to WIDTH', async () => {
     configure({ ...ddr, parameters: { WIDTH: 8 } });
     const { nodes } = await traceRtl(root, { mode: 'list', signal: 'oddr_inst.d1' });
     expect(nodes).toMatchObject([
@@ -43,11 +44,17 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     ]);
   });
 
-  it('rejects partial elaboration with a source diagnostic for a missing instance definition', async () => {
+  withEngines('rejects partial elaboration with a source diagnostic for a missing instance definition', async () => {
     configure({ ...ddr, files: ['ssio_ddr_out.v'] });
     await expect(traceRtl(root, { mode: 'list', signal: '' }))
       .rejects.toThrow(/ssio_ddr_out\.v:60:1.*unknown module 'oddr'/i);
   });
+
+  function useFcs() {
+    const files = ['axis_eth_fcs.v', 'lfsr.v'];
+    for (const file of files) copyFileSync(join(fixtures, file), join(root, file));
+    configure({ top: 'axis_eth_fcs', files, parameters: { DATA_WIDTH: 16 } });
+  }
 
   function useXgmii() {
     const file = 'xgmii_interleave.v';
@@ -55,7 +62,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     configure({ top: 'xgmii_interleave', files: [file] });
   }
 
-  it('follows data and control slices to different sources at the XGMII byte boundary', async () => {
+  withEngines('follows data and control slices to different sources at the XGMII byte boundary', async () => {
     useXgmii();
     const drivers = (bits: string) => traceRtl(root, {
       mode: 'drivers', signal: 'xgmii_interleave.output_xgmii_dc' + bits,
@@ -73,7 +80,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     ]));
   });
 
-  it('distinguishes a declared bit with no modeled driver from an invalid selection', async () => {
+  withEngines('distinguishes a declared bit with no modeled driver from an invalid selection', async () => {
     useXgmii();
     const drivers = (bits: string) => traceRtl(root, {
       mode: 'drivers', signal: 'xgmii_interleave.output_xgmii_dc' + bits,
@@ -83,7 +90,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     await expect(drivers('[6:10]')).rejects.toThrow(/direction.*72:0/);
   });
 
-  it('returns both active edges driving the same DDR register without tracing through it', async () => {
+  withEngines('returns both active edges driving the same DDR register without tracing through it', async () => {
     const { nodes } = await traceRtl(root, { mode: 'drivers', signal: 'ssio_ddr_out.data_oddr_inst.q' });
     const state = { kind: 'State', path: 'ssio_ddr_out.data_oddr_inst.genblk1.q_reg',
       source: { file: 'oddr.v', line: 124 } };
@@ -95,7 +102,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     ]));
   });
 
-  it('finds the two register boundaries feeding the output without leaking inputs from earlier cycles', async () => {
+  withEngines('finds the two register boundaries feeding the output without leaking inputs from earlier cycles', async () => {
     const result = await traceRtl(root, { mode: 'fanin', signal: 'ssio_ddr_out.output_q' });
     expect(result.nodes.map(n => n.path)).toEqual([
       'ssio_ddr_out.data_oddr_inst.q',
@@ -106,7 +113,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
       .toEqual(['NegEdge', 'PosEdge']);
   });
 
-  it('reports the loads of DDR input 2 up to its first sampling register', async () => {
+  withEngines('reports the loads of DDR input 2 up to its first sampling register', async () => {
     const result = await traceRtl(root, { mode: 'fanout', signal: 'ssio_ddr_out.input_d2' });
     expect(result.nodes).toMatchObject([
       { path: 'ssio_ddr_out.data_oddr_inst.d2', kind: 'Port' },
@@ -115,7 +122,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     ]);
   });
 
-  it('shows a cross-register witness only when explicitly requested', async () => {
+  withEngines('shows a cross-register witness only when explicitly requested', async () => {
     const path = { mode: 'path', signal: 'ssio_ddr_out.input_d2', to: 'ssio_ddr_out.output_q' } as const;
     expect(await traceRtl(root, path)).toMatchObject({ status: 'no-modeled-path', nodes: [] });
     const result = await traceRtl(root, { ...path, throughRegisters: true });
@@ -132,7 +139,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
       .toMatchObject({ status: 'no-modeled-path', nodes: [] });
   });
 
-  it('rejects the wrong source lane even if both bits share a netlist node', async () => {
+  withEngines('rejects the wrong source lane even if both bits share a netlist node', async () => {
     useXgmii();
     const path = { mode: 'path', signal: 'xgmii_interleave.input_xgmii_c[0]',
       to: 'xgmii_interleave.output_xgmii_dc[8]' } as const;
@@ -144,7 +151,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
       .toMatchObject({ status: 'no-modeled-path', nodes: [] });
   });
 
-  it('never guesses between repeated leaf names and reports missing signals cleanly', async () => {
+  withEngines('never guesses between repeated leaf names and reports missing signals cleanly', async () => {
     await expect(traceRtl(root, { mode: 'fanin', signal: 'd1' }))
       .rejects.toThrow(/ambiguous.*clk_oddr_inst\.d1.*data_oddr_inst\.d1/i);
     await expect(traceRtl(root, { mode: 'drivers', signal: 'ssio_ddr_out.bad' }))
@@ -153,10 +160,8 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     expect(viaLeaf.nodes).toMatchObject([{ path: 'ssio_ddr_out.data_oddr_inst.q' }]);
   });
 
-  it('reports effective generate instances and their parameter-dependent widths, not unused branches', async () => {
-    const files = ['axis_eth_fcs.v', 'lfsr.v'];
-    for (const file of files) copyFileSync(join(fixtures, file), join(root, file));
-    configure({ top: 'axis_eth_fcs', files, parameters: { DATA_WIDTH: 16 } });
+  withEngines('reports effective generate instances and their parameter-dependent widths, not unused branches', async () => {
+    useFcs();
     const result = await traceRtl(root, { mode: 'list', signal: 'eth_crc_inst.data_in' });
     expect(result.nodes).toMatchObject([
       { path: 'axis_eth_fcs.crc[0].eth_crc_inst.data_in', range: [7, 0], unit: 'lfsr' },
@@ -166,7 +171,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     expect(narrow.nodes).toMatchObject([{ path: 'axis_eth_fcs.s_axis_tdata', range: [3, 3] }]);
   });
 
-  it('traces a SystemVerilog internal wire that the netlist folds into an assignment', async () => {
+  withEngines('traces a SystemVerilog internal wire that the netlist folds into an assignment', async () => {
     const file = '9.2.2.4--always_ff.sv';
     copyFileSync(join(fixtures, 'sv-tests', file), join(root, file));
     configure({ top: 'always_tb', files: [file] });
@@ -181,7 +186,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     expect(data.nodes.map(n => n.path)).not.toContain('always_tb.a');
   });
 
-  it('separates data from event controls and labels unresolved mux inputs as candidates', async () => {
+  withEngines('separates data from event controls and labels unresolved mux inputs as candidates', async () => {
     const sample = await traceRtl(root, { mode: 'drivers', signal: 'data_oddr_inst.genblk1.d_reg_2' });
     expect(sample.nodes).toMatchObject([{ path: 'ssio_ddr_out.data_oddr_inst.d2' }]);
     const mux = await traceRtl(root, { mode: 'drivers', signal: 'ssio_ddr_out.ref_clk' });
@@ -189,7 +194,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     expect(mux.precision).toBe('conservative');
   });
 
-  it('loads headers from explicit include directories and honors the selected macro branch', async () => {
+  withEngines('loads headers from explicit include directories and honors the selected macro branch', async () => {
     const file = '22.4--include_via_define.sv';
     mkdirSync(join(root, 'include'));
     copyFileSync(join(fixtures, 'sv-tests', file), join(root, file));
@@ -202,7 +207,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
       .rejects.toThrow(/SHOULD_NOT_BE_INCLUDED/);
   });
 
-  it('uses the selected language standard for parsing and elaboration', async () => {
+  withEngines('uses the selected language standard for parsing and elaboration', async () => {
     const file = '9.2.2.4--always_ff.sv';
     copyFileSync(join(fixtures, 'sv-tests', file), join(root, file));
     const design = { top: 'always_tb', files: [file] };
@@ -215,7 +220,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     }
   });
 
-  it('rejects misspelled build settings instead of silently tracing the default design', async () => {
+  withEngines('rejects misspelled build settings instead of silently tracing the default design', async () => {
     for (const [override, message] of [
       [{ parameters: { WIDHT: 8 } }, /Unknown.*parameter.*WIDHT/],
       [{ define: { NEVER: 1 } }, /Unknown.*setting.*define/],
@@ -231,7 +236,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     }
   });
 
-  it('rejects external file, include, and symlink targets under the project policy', async () => {
+  withEngines('rejects external file, include, and symlink targets under the project policy', async () => {
     mkdirSync(join(root, 'design'));
     const nested = join(root, 'design');
     const list = (files: string[], includeDirs: string[] = []) => {
@@ -249,7 +254,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     await expect(list([include])).rejects.toThrow(/outside the project/);
   });
 
-  it('fails clearly for invalid top names, invalid JSON and a missing design file', async () => {
+  withEngines('fails clearly for invalid top names, invalid JSON and a missing design file', async () => {
     const list = () => traceRtl(root, { mode: 'list', signal: '' });
     configure({ ...ddr, top: 'absent' });
     await expect(list()).rejects.toThrow(/absent.*not a valid top/i);
@@ -267,7 +272,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     });
   }
 
-  it('runs the local trace command without indexing or a database and emits machine-readable results', () => {
+  withEngines('runs the local trace command without indexing or a database and emits machine-readable results', () => {
     const result = cli('path', 'input_d1', '--to', 'output_q', '--through-registers', '--json');
     expect(result.status, result.stderr).toBe(0);
     const trace = JSON.parse(result.stdout);
@@ -277,14 +282,13 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
       .toEqual([{ path: 'ssio_ddr_out.data_oddr_inst.clk', edge: 'PosEdge' }]);
   });
 
-  it('rejects ill-formed queries with one JSON error and no stack or shell interpretation', () => {
+  it('rejects ill-formed queries with one JSON error before launching Python', () => {
     for (const [args, message] of [
       [['bad', 'output_q'], /mode/],
       [['drivers'], /signal/],
       [['path', 'input_d1'], /--to/],
       [['drivers', 'output_q', '--through-registers'], /only.*path/],
       [['fanin', 'output_q', '--to', 'input_d1'], /only.*path/],
-      [['drivers', '$(echo hi)'], /Unknown signal.*\$\(echo hi\)/],
     ] as const) {
       const result = cli(...args, '--json');
       expect(result.status).toBe(1);
@@ -293,7 +297,13 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     }
   });
 
-  it('prints a readable route with clock edges, source lines, and honest negative results', () => {
+  withEngines('passes signal names as data, including shell punctuation', () => {
+    const response = cli('drivers', '$(echo hi)', '--json');
+    expect(response.status).toBe(1);
+    expect(JSON.parse(response.stdout).error).toMatch(/Unknown signal.*\$\(echo hi\)/);
+  });
+
+  withEngines('prints a readable route with clock edges, source lines, and honest negative results', () => {
     const route = cli('path', 'input_d2', '--to', 'output_q', '--through-registers');
     expect(route.stdout).toContain('ssio_ddr_out (1800-2023)');
     expect(route.stdout).toMatch(/d_reg_2.*oddr\.v:122.*PosEdge.*data_oddr_inst\.clk/);
@@ -303,7 +313,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     expect(cli('drivers', 'clk_oddr_inst.d1').stdout).toContain("1'b1");
   });
 
-  it('points to the assignment writing a selected bit, distinct from its port declaration', async () => {
+  withEngines('points to the assignment writing a selected bit, distinct from its port declaration', async () => {
     useXgmii();
     const control = await traceRtl(root, { mode: 'drivers', signal: 'output_xgmii_dc[8]' });
     expect(control.writes).toMatchObject([{ file: 'xgmii_interleave.v', line: 43, column: 8 }]);
@@ -312,7 +322,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     expect(cli('drivers', 'output_xgmii_dc[8]').stdout).toContain('xgmii_interleave.v:43:8');
   });
 
-  it('keeps simple XGMII wiring ranges precise in both directions', async () => {
+  withEngines('keeps simple XGMII wiring ranges precise in both directions', async () => {
     useXgmii();
     const load = await traceRtl(root, { mode: 'fanout', signal: 'input_xgmii_c[1]' });
     expect(load.nodes).toMatchObject([{ path: 'xgmii_interleave.output_xgmii_dc', range: [17, 17] }]);
@@ -320,7 +330,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     expect(data.nodes).toMatchObject([{ path: 'xgmii_interleave.input_xgmii_d', range: [11, 8] }]);
   });
 
-  it('discovers internal registers and wires without duplicating ports or listing inactive branches', async () => {
+  withEngines('discovers internal registers and wires without duplicating ports or listing inactive branches', async () => {
     const result = await traceRtl(root, { mode: 'list', signal: '' });
     const paths = result.nodes.map(n => n.path);
     expect(paths.length).toBe(new Set(paths).size);
@@ -357,7 +367,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     expect(names).toContain('assets/rtl/requirements.txt');
   }, 90_000);
 
-  it('explains how to install the optional engines on a clean interpreter', async () => {
+  withEngines('explains how to install the optional engines on a clean interpreter', async () => {
     const environment = join(root, 'empty-env');
     const created = spawnSync(process.env.SPANNERCG_RTL_PYTHON!, ['-I', '-m', 'venv', '--without-pip', environment]);
     expect(created.status).toBe(0);
@@ -371,7 +381,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     }
   });
 
-  it('handles folded aliases as both path endpoints and never drops an intermediate clock line', async () => {
+  withEngines('handles folded aliases as both path endpoints and never drops an intermediate clock line', async () => {
     const query = { mode: 'path', signal: 'clk90', to: 'ref_clk' } as const;
     const toWire = await traceRtl(root, query);
     expect(toWire.nodes.at(-1)).toMatchObject({ path: 'ssio_ddr_out.ref_clk' });
@@ -382,7 +392,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     expect(cone.precision).toBe('conservative');
   });
 
-  it('pages large result sets explicitly and never returns a partial path as a complete one', () => {
+  withEngines('pages large result sets explicitly and never returns a partial path as a complete one', () => {
     const page = cli('list', 'oddr_inst.d1', '--limit', '1', '--json');
     expect(JSON.parse(page.stdout)).toMatchObject({
       total: 2, offset: 0, truncated: true, nodes: [{ path: 'ssio_ddr_out.clk_oddr_inst.d1' }],
@@ -401,7 +411,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     configure({ top: 'prim_flop_2sync', files, parameters: { Width: 8 } });
   }
 
-  it('keeps the synchronizer output port and its state distinct, including asynchronous reset', async () => {
+  withEngines('keeps the synchronizer output port and its state distinct, including asynchronous reset', async () => {
     useSynchronizer();
     const top = 'prim_flop_2sync';
     const route = await traceRtl(root, { mode: 'path', signal: top + '.d_i', to: top + '.q_o', throughRegisters: true });
@@ -416,7 +426,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     ]));
   });
 
-  it('preserves the wire between two instances even when a port represents that wire in the netlist', async () => {
+  withEngines('preserves the wire between two instances even when a port represents that wire in the netlist', async () => {
     useSynchronizer();
     const signal = 'prim_flop_2sync.intq';
     expect((await traceRtl(root, { mode: 'drivers', signal })).nodes).toMatchObject([
@@ -429,10 +439,8 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     expect(reversed.status).toBe('no-modeled-path');
   });
 
-  it('checks sliced module connections in both directions before reporting a path', async () => {
-    const files = ['axis_eth_fcs.v', 'lfsr.v'];
-    for (const file of files) copyFileSync(join(fixtures, file), join(root, file));
-    configure({ top: 'axis_eth_fcs', files, parameters: { DATA_WIDTH: 16 } });
+  withEngines('checks sliced module connections in both directions before reporting a path', async () => {
+    useFcs();
     const to = 'crc[0].eth_crc_inst.data_in[3]';
     const path = { mode: 'path', signal: 's_axis_tdata[3]', to } as const;
     expect(await traceRtl(root, { ...path, signal: 's_axis_tdata[11]' }))
@@ -445,15 +453,13 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
       .toMatchObject([{ path: 'axis_eth_fcs.crc[1].eth_crc_inst.data_in', range: [11, 11] }]);
   });
 
-  it('does not treat a memory word as a packed bit or invent a driver for an unpacked array', async () => {
-    const files = ['axis_eth_fcs.v', 'lfsr.v'];
-    for (const file of files) copyFileSync(join(fixtures, file), join(root, file));
-    configure({ top: 'axis_eth_fcs', files, parameters: { DATA_WIDTH: 16 } });
+  withEngines('does not treat a memory word as a packed bit or invent a driver for an unpacked array', async () => {
+    useFcs();
     await expect(traceRtl(root, { mode: 'drivers', signal: 'crc_next[1]' }))
       .rejects.toThrow(/unpacked array.*crc_next/i);
   });
 
-  it('locates both the reset and data writes in each instance of the same flop', async () => {
+  withEngines('locates both the reset and data writes in each instance of the same flop', async () => {
     useSynchronizer();
     for (const stage of [1, 2]) {
       const result = await traceRtl(root, { mode: 'drivers', signal: 'u_sync_' + stage + '.q_o[2]' });
@@ -464,7 +470,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     }
   });
 
-  it('tracks one bit through two flops, including the connecting wire, and rejects a different lane', async () => {
+  withEngines('tracks one bit through two flops, including the connecting wire, and rejects a different lane', async () => {
     useSynchronizer();
     const query = { mode: 'path', signal: 'prim_flop_2sync.d_i[2]',
       to: 'prim_flop_2sync.q_o[2]', throughRegisters: true } as const;
@@ -475,7 +481,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
       .toMatchObject({ status: 'no-modeled-path', nodes: [] });
   });
 
-  it('reports the active engine versions and compiler warnings along with usable results', async () => {
+  withEngines('reports the active engine versions and compiler warnings along with usable results', async () => {
     const result = await traceRtl(root, { mode: 'drivers', signal: 'output_q' });
     expect(result).toMatchObject({
       engines: { pyslang: '12.2.0', 'pyslang-netlist': '0.14.0' },
@@ -486,7 +492,7 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     expect(cli('list', 'output_q').stdout).toMatch(/warning.*oddr\.v:.*unnamed/i);
   });
 
-  it('narrows selected output drivers across the instance boundary and its state', async () => {
+  withEngines('narrows selected output drivers across the instance boundary and its state', async () => {
     useSynchronizer();
     const port = await traceRtl(root, { mode: 'drivers', signal: 'prim_flop_2sync.q_o[5:3]' });
     expect(port.nodes).toMatchObject([{ path: 'prim_flop_2sync.u_sync_2.q_o', range: [5, 3] }]);
@@ -512,11 +518,78 @@ describe.runIf(process.env.SPANNERCG_RTL_PYTHON)('RTL connectivity on public des
     }
   });
 
-  it('runs the checked-in Verilog-2005 example with an explicit top, file list, and width', async () => {
+  withEngines('runs the checked-in Verilog-2005 example with an explicit top, file list, and width', async () => {
     const result = await traceRtl(fixtures, { mode: 'drivers', signal: 'data_oddr_inst.d1[6]' });
     expect(result).toMatchObject({
       standard: '1364-2005', top: 'ssio_ddr_out',
       nodes: [{ path: 'ssio_ddr_out.input_d1', range: [6, 6] }],
     });
+  });
+
+  it.runIf(process.env.SPANNERCG_RTL_BUNDLE && process.env.SPANNERCG_RTL_PYTHON)('traces with the standalone release bundle', () => {
+    const result = spawnSync(process.env.SPANNERCG_RTL_BUNDLE!, ['rtl', 'drivers', 'data_oddr_inst.d1[6]',
+      '-p', fixtures, '--json'], { encoding: 'utf8', timeout: 30_000 });
+    expect(result.status, result.stderr + result.stdout).toBe(0);
+    expect(JSON.parse(result.stdout).nodes).toMatchObject([{ path: 'ssio_ddr_out.input_d1', range: [6, 6] }]);
+  }, 35_000);
+
+  withEngines('recovers an output-to-wire connection folded into one native node in the correct direction', async () => {
+    useSynchronizer();
+    const query = { mode: 'path', signal: 'u_sync_1.q_o[3]', to: 'intq[3]' } as const;
+    expect((await traceRtl(root, query)).nodes).toMatchObject([
+      { path: 'prim_flop_2sync.u_sync_1.q_o', kind: 'Port', range: [3, 3] },
+      { path: 'prim_flop_2sync.intq', kind: 'Variable', range: [3, 3] },
+    ]);
+    expect((await traceRtl(root, { ...query, to: 'intq[4]' })).status).toBe('no-modeled-path');
+    expect((await traceRtl(root, { ...query, signal: query.to, to: query.signal })).status).toBe('no-modeled-path');
+  });
+
+  function useGmii() {
+    const files = ['gmii_phy_if.v', 'ssio_sdr_in.v', 'ssio_sdr_out.v', 'oddr.v'];
+    for (const file of files) copyFileSync(join(fixtures, file), join(root, file));
+    configure({ top: 'gmii_phy_if', files });
+  }
+
+  withEngines('maps concatenated GMII port lanes across controls and an output register', async () => {
+    useGmii();
+    const reg = 'tx_ssio_sdr_inst.output_q_reg';
+    const query = { mode: 'path', to: 'phy_gmii_txd[2]' } as const;
+    expect(await traceRtl(root, { ...query, signal: reg + '[2]' }))
+      .toMatchObject({ status: 'no-modeled-path', nodes: [] });
+    const path = await traceRtl(root, { ...query, signal: reg + '[4]' });
+    expect(path.nodes.filter(n => n.path).map(n => n.range)).toEqual([[4, 4], [4, 4], [2, 2]]);
+    const port = 'tx_ssio_sdr_inst.input_d';
+    for (const [bit, input, index] of [[0, '_er', 0], [1, '_en', 0], [4, 'd', 2]] as const) {
+      const result = await traceRtl(root, { mode: 'drivers', signal: port + '[' + bit + ']' });
+      expect(result.nodes).toMatchObject([{ path: 'gmii_phy_if.mac_gmii_tx' + input, range: [index, index] }]);
+    }
+  });
+
+  withEngines('keeps DDR lane identity up to the state boundary without repeating data drivers', async () => {
+    configure({ ...ddr, parameters: { WIDTH: 8 } });
+    const prefix = 'ssio_ddr_out.data_oddr_inst.';
+    const { nodes } = await traceRtl(root, { mode: 'drivers', signal: prefix + 'genblk1.q_reg[2]' });
+    expect(nodes).toHaveLength(2);
+    expect(nodes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: prefix + 'd1', range: [2, 2] }),
+      expect.objectContaining({ path: prefix + 'genblk1.d_reg_2', range: [2, 2] }),
+    ]));
+    const loads = await traceRtl(root, { mode: 'fanout', signal: 'input_d2[2]' });
+    expect(loads.nodes).toMatchObject([
+      { path: prefix + 'd2', range: [2, 2] },
+      { path: prefix + 'genblk1.d_reg_2', kind: 'State', range: [2, 2] },
+    ]);
+  });
+
+  withEngines('shows the folded intermediate wire on queries from either side of a port connection', async () => {
+    useSynchronizer();
+    const input = 'u_sync_2.d_i[3]';
+    const output = 'u_sync_1.q_o[3]';
+    const wire = { path: 'prim_flop_2sync.intq', kind: 'Variable', range: [3, 3] };
+    expect((await traceRtl(root, { mode: 'drivers', signal: input })).nodes).toMatchObject([wire]);
+    for (const query of [{ mode: 'fanin', signal: input }, { mode: 'fanout', signal: output }] as const) {
+      const result = await traceRtl(root, query);
+      expect(result.nodes.filter(n => n.path === wire.path)).toMatchObject([wire]);
+    }
   });
 });

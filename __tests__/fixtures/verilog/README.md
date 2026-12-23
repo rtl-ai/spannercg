@@ -1,7 +1,9 @@
 # Verilog and SystemVerilog fixtures
 
 - [verilog-ethernet/rtl](https://github.com/alexforencich/verilog-ethernet/tree/77320a9471d19c7dd383914bc049e02d9f4f1ffb/rtl)
-  supplies `ssio_ddr_out.v`, `oddr.v`, `axis_eth_fcs.v`, `xgmii_interleave.v` and the module declaration
+  supplies `ssio_ddr_out.v`, `oddr.v`, `axis_eth_fcs.v`, `xgmii_interleave.v`,
+  `gmii_phy_if.v`, `ssio_sdr_in.v`, `ssio_sdr_out.v` (trailing whitespace trimmed)
+  and the module declaration
   from `lfsr.v` (lines 1–56 and the closing `endmodule`). All retain the MIT notice.
 - [chipsalliance/sv-tests](https://github.com/chipsalliance/sv-tests/tree/f0c58e94b3ff0091b16d5941c4c6c06f295e136b/tests)
   supplies the examples in `sv-tests/`. Each original lives under

@@ -18,6 +18,7 @@ platform, identical recipe (only the Node download differs):
 spannercg-<target>/
   node | node.exe          # official Node runtime for <target>
   lib/
+    assets/rtl/            # optional signal tracing worker, pins and guide
     dist/                  # compiled app (+ tree-sitter .wasm grammars, schema.sql)
     node_modules/          # production deps only (pure JS / wasm — portable)
   bin/
